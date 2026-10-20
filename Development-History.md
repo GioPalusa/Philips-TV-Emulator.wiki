@@ -270,6 +270,23 @@ application reaction. Guest applications and TV-service startup still stall.
 [input policy scope and verification](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/guest/policy/README.md)
 and [viewer/persistent-storage usage](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/ui/README.md).
 
+## 12. Correct the upside-down host-rendered image
+
+[5396de1](https://github.com/GioPalusa/Philips-TV-Emulator/commit/5396de1)
+fixes the shared-frame producer's row order. The installed gfxstream/ANGLE Metal
+async readback already places guest pixels in the expected top-down order, but
+the generic post callback reports `ydir=-1`. The bridge applied a second flip,
+so both the viewer image and Ambilight measurement input were inverted.
+
+A real GLES test renders four distinct corners: red/green across the top and
+blue/yellow across the bottom. The old binary fails with the rows reversed;
+the rebuilt binary passes all four corners through actual gfxstream and Metal.
+The fix applies at the shared RGBA producer. The synchronous callback path keeps
+its prior direction handling; it was not exercised by this async Metal test.
+SDK/backend changes require revalidation of the pinned behavior.
+
+[Before/after evidence and reproducer](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/README.md#orientation-regression).
+
 ## Next work and remaining limits
 
 1. Stabilize vendor-service and application startup, then measure repeated boots
