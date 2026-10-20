@@ -285,7 +285,39 @@ The fix applies at the shared RGBA producer. The synchronous callback path keeps
 its prior direction handling; it was not exercised by this async Metal test.
 SDK/backend changes require revalidation of the pinned behavior.
 
-[Before/after evidence and reproducer](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/README.md#orientation-regression).
+[Before/after evidence and reproducer](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/README.md#orientation-regression-check).
+
+## 13. Preserve elapsed serial-line receive time
+
+[547fc53](https://github.com/GioPalusa/Philips-TV-Emulator/commit/547fc53)
+corrects a UART timing error: a late receive callback scheduled its next byte
+relative to its dispatch time, discarding elapsed wire time. With the first
+callback delayed to 1 ms, the old production source admitted one byte even
+though 11 complete 115200-baud byte periods had elapsed. The revised model
+admits those 11 bytes while respecting the 31-byte FIFO and bounded ingress.
+
+The delayed-source harness fails before and passes after under sanitizers.
+Actual QEMU tests preserve exact deadline, order, capacity and backpressure
+behavior. Qtest visits intermediate deadlines and therefore does not itself
+reproduce late dispatch. The live key-latency benefit is a separate measurement.
+
+[Timing tests and limits](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/uart/README.md).
+
+## 14. Avoid reading every idle graphics stream
+
+[27924bc](https://github.com/GioPalusa/Philips-TV-Emulator/commit/27924bc)
+adds a versioned host-readable bitmap. The guest broker queries it once per
+pass and reads streams with data or EOF/error notifications. Existing queued
+reply bytes are drained before a final EOF closes the stream. Legacy transports
+retain the previous read behavior.
+
+Actual QEMU tests cover all 64 slots, partial reads, drain, EOF, reuse and the
+unchanged old protocol. Sanitized broker tests cover backpressure and fallback.
+At 64 idle connections, control-MMIO accesses per scan fall from 320 to 4;
+this is an operation-count result, not a measured whole-system speedup.
+Live guest CPU/rendering results remain to be measured.
+
+[Protocol and verification](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/guest/README.md).
 
 ## Next work and remaining limits
 
