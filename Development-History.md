@@ -194,22 +194,86 @@ reported boot complete, no dex2oat/dexopt workers were listed, and a fixed sync
 command returned success. The resumed activity was still PostUpgradeActivity;
 this does not establish completion of every vendor setup flow.
 
-A separate persistent overlay was created and booted the kernel and GLES test.
-That combined test also enabled new RTC and demux models and later hit an MSDC
-interrupt-handler panic; successful full Android reboot from the checkpoint is
-therefore **not yet established**. The cause is under investigation. This saves
-disk state only, not CPU, RAM or devices, and remains crash-consistent.
+The first combined checkpoint/RTC/demux boot hit an MSDC interrupt-handler
+panic. That failure was isolated and corrected in step 10 below. A subsequent
+run with the experimental demux disabled reached `sys.boot_completed=1` from
+the persistent overlay and passed the guest GLES test. This saves disk state
+only, not CPU, RAM or devices, and remains crash-consistent.
 
 [Capture lifecycle and CLI](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/ui/CHECKPOINTS.md)
 and [test record](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/evidence/checkpoint-helper-evidence.json)
 describe the implementation. The complete disk image remains local and is not
 published in the repository or wiki.
 
+## 9. Register the stock RTC and investigate demux initialization
+
+[655cfbd](https://github.com/GioPalusa/Philips-TV-Emulator/commit/655cfbd)
+added the RTC calendar model. The stock kernel now registers `rtc0` and sets
+its system clock from it. Focused tests cover BCD calendar values, leap days,
+year rollover, unlock sequences, freeze/set/resume and register lanes. Direct
+alarm expiry and suspend/wake behavior remain unverified. Bluetooth progresses
+to an HCI initialization failure, so this does not establish working Bluetooth.
+
+The same investigation found over one billion reads in a demux halt loop.
+A control-plane model supplies the observed halt/reset acknowledgments and
+stores actual uploaded instruction words; sanitizer tests verify 5,600 distinct
+words and boundary cases. The guest progressed to an unsupported MediaTek
+secure-monitor service (`0x545a3330 / 0x400d`) and failed later initialization.
+The demux model is therefore **opt-in**, using `PHILIPS_DEMUX_CONTROL=1`.
+It neither executes demux microcode nor decodes transport streams.
+
+Evidence: [RTC model and discovery](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/rtc/README.md)
+and [demux investigation and secure-service blocker](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/demux/README.md).
+
+## 10. Correct an MSDC interrupt error exposed during reboot
+
+The first saved-disk boot panicked in the stock `msdc_irq` handler with status
+`0x7008`. A focused reproduction showed that rejected CMD35/36/38 erase/trim
+commands incorrectly raised a data timeout despite having no data phase.
+That stale bit combined with a later successful DMA completion. The stock
+handler processed success, cleared the active request, then dereferenced it
+while processing the timeout from the same interrupt snapshot.
+
+The correction in [655cfbd](https://github.com/GioPalusa/Philips-TV-Emulator/commit/655cfbd)
+keeps the R1 rejection and command completion, but only reports a data timeout
+when a command actually declares a data phase. The regression reproduced
+`0x7008` before the fix and obtained the correct `0x3008` afterward. Existing
+read/default and snapshot-write suites also pass; original images remain
+unchanged. The connection to startup fstrim was inferred from timing; the exact
+interrupt failure was reproduced independently.
+
+[Regression evidence and reproducer](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/evidence/msdc-nondata-rejection-evidence.json).
+
+## 11. Boot preserved storage and repair the persistent virtual remote
+
+[7fd75c1](https://github.com/GioPalusa/Philips-TV-Emulator/commit/7fd75c1)
+verified boot from the saved disk after the interrupt fix. Run
+`20261020-192519-013418` reached Android boot complete, passed the actual guest
+GLES test and produced Ambilight SPI output. The experimental demux model was
+disabled for this run.
+
+The input bridge now accepts the stock `id -Z` output format, invokes the
+available `toybox mkfifo` applet, and preserves failed-launch state without
+starting duplicate readers. Five explicit FIFO permissions were added for
+`shell` to `shell_data_file`; SELinux stays enforcing. They apply to that type
+within accessible locations, not exclusively one filename. The private bridge
+directory remains protected by its filesystem permissions.
+
+Eight input-controller tests and nine combined checkpoint/frame tests pass.
+In the real guest, Home was acknowledged after **2,474.5 ms** host time
+(**1,725 ms** inside the guest). A later Down event was **rejected** after
+**10,730.1 ms** host time. These observations verify transport and honest error
+reporting; they do **not** establish a reliably responsive remote or visible
+application reaction. Guest applications and TV-service startup still stall.
+
+[Actual reboot and input observations](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/evidence/persistent-boot-input.json),
+[input policy scope and verification](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/guest/policy/README.md)
+and [viewer/persistent-storage usage](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/ui/README.md).
+
 ## Next work and remaining limits
 
-1. Resolve the MSDC interrupt-handler panic observed in the combined checkpoint,
-   RTC and demux integration run. Verify full Android boot from the saved disk
-   before treating persistent storage as a completed end-to-end milestone.
+1. Stabilize vendor-service and application startup, then measure repeated boots
+   and visible input response. A boot-complete property alone is insufficient.
 2. Complete RTC runtime testing. Calendar model tests pass; the actual stock
    kernel registered `rtc0` and initialized its system clock in the combined
    test. Actual guest alarm creation and expiry remain pending. Alarm IRQ, suspend and power wakeup are
