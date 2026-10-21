@@ -1,7 +1,9 @@
 # Development history
 
-Status recorded on **20 October 2026**. This page distinguishes observed guest
-behavior, synthetic component tests and work still awaiting integration.
+Status through **21 October 2026**. Emulator observations below were recorded on
+20 October; section 15 adds the subsequent physical-TV work. This page distinguishes
+observed guest behavior, physical-TV results, synthetic component tests and work
+still awaiting integration.
 Commit times below are Europe/Stockholm (UTC+02:00).
 
 ## Current result
@@ -15,8 +17,8 @@ synthetic measurement input.
 
 This is a partial, model-specific hardware emulator with optional development
 adaptations. It is not a complete reproduction of the TV's peripherals or
-timing. A reliably usable launcher and responsiveness comparable to the real TV
-remain unverified. No Android security patches or newer Android release have
+timing. A reliably usable launcher inside this emulator and responsiveness
+comparable to the real TV remain unverified. No Android security patches or newer Android release have
 been installed by this work.
 
 ## 1. Establish the target and extract the supplied firmware
@@ -318,6 +320,16 @@ this is an operation-count result, not a measured whole-system speedup.
 Live guest CPU/rendering results remain to be measured.
 
 [Protocol and verification](https://github.com/GioPalusa/Philips-TV-Emulator/blob/main/outputs/philips-55oled803/emulator/host-graphics/guest/README.md).
+
+## 15. Google TV Home on the real TV — 21 October 2026
+
+A separate physical-device track now runs an adapted Google TV Home launcher on the Philips 55OLED803/12, retaining Android 8 and native Philips TV services. The earlier repository milestone is [94ed593](https://github.com/GioPalusa/Philips-TV-Emulator/commit/94ed593). Later physical work added a usable notification dashboard, corrected a Spotify text-layout crash, and implemented a Basic-mode long-OK app menu with local pin/order preferences.
+
+The owner confirmed on the TV that focusing Spotify no longer opens the Home chooser, and that holding OK opens the app menu and pins an app to the upper row. Move/unpin/cancel and order persistence after a Home process restart have emulator UI proof; separate physical acceptance for those paths remains open. Earlier physical tests cover native Play Store account access, Assistant opening Plex, HDMI picture/sound/Ambilight and short CEC wake. Intermittent audio overlap is not declared fixed.
+
+The old Home's working sign-in has not been transferred to the adapted Home. Account visibility and account-ID lookup pass, but token requests are rejected with concurrent `UNREGISTERED_ON_API_CONSOLE` service statuses. Old private tokens were not obtained, so direct token replay remains untested. Philips' legacy setup app also lacks the newer Google TV setup entry contract.
+
+**[Complete physical-TV status and verification matrix](Google-TV-on-the-Physical-TV)** records the current installed build hash, what changed, owner acceptance, rollback preparation and remaining limits. This is a launcher adaptation, not a new Android firmware installation or proof of full emulator fidelity.
 
 ## Next work and remaining limits
 
